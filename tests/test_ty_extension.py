@@ -1,7 +1,7 @@
 from annotationlib import call_evaluate_function, get_annotations, Format
 from dataclasses import dataclass
 from collections.abc import Hashable, Mapping
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 import pytest
 
@@ -128,3 +128,17 @@ def test_user_annotate():
 
     # Annotations still work
     assert Example.__annotations__ == annos
+
+
+def test_ty_module():
+    from dataclasses import fields, InitVar
+    from examples_for_ty import BasicExample, DataclassExample
+
+    assert get_annotations(BasicExample)['a'] == Intersection[float, complex, Not[int]]
+
+    # ClassVar and InitVar identified and not kept in fields
+    assert len(fields(DataclassExample)) == 0
+
+    inner_fields = DataclassExample.__dataclass_fields__
+    assert inner_fields["classvar"].type == ClassVar[Intersection[float, Not[int]]]
+    assert inner_fields["initvar"].type.type == Intersection[float, Not[int]]
