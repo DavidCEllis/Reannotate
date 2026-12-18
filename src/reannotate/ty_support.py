@@ -190,8 +190,8 @@ def initialize_transformer():
                     module_dict[k] = _call_annotate_function
 
 
-def support_ty_syntax_in_module():
+def support_ty_syntax_in_module(module_name: str | None = None):
     initialize_transformer()
-    module = sys._getframemodulename(1)
+    module = sys._getframemodulename(1) if module_name is None else module_name
     if module is not None:
         TRANSFORM_MODULES.add(module)
