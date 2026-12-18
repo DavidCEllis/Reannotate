@@ -16,6 +16,27 @@ Unlike `Format.FORWARDREF`, `get_deferred_annotations` will always return
 
 ## Usage
 
+### Experimental support for ty's intersection and negation syntax
+
+`reannotate.ty_support` provides a `support_ty` decorator to support ty's `&` and `~` syntax 
+for intersection and negation at runtime. If used on a class this will also handle transforming 
+the annotations for all methods (and inline classes) within.
+
+```python
+from annotationlib import get_annotations
+from reannotate.ty_support import support_ty
+
+@support_ty
+class Example:
+    a: float & ~int
+
+print(get_annotations(Example))
+```
+
+```
+{'a': ty_extensions.Intersection[float, ty_extensions.Not[int]]}
+```
+
 ### Retrieving deferred annotations
 
 `get_deferred_annotations` is provided to retrieve deferred annotations from an annotated

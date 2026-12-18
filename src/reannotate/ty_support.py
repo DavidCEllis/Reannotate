@@ -66,7 +66,7 @@ class _TyAnnotationTransformer(ast.NodeTransformer):
         return node
 
 
-def support_ty_extensions[T: type | types.FunctionType](obj: T, /) -> T:
+def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
     """
     A Decorator for classes or functions to replace their annotate functions with
     ones that support ty's extended syntax for intersections and negations.
@@ -94,7 +94,7 @@ def support_ty_extensions[T: type | types.FunctionType](obj: T, /) -> T:
     # been processed by reannotate.
     if isinstance(obj, type):
         for v in obj.__dict__.values():
-            support_ty_extensions(v)
+            support_ty(v)
 
     return obj
 

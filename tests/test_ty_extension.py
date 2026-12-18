@@ -7,11 +7,11 @@ import pytest
 
 from ty_extensions import Intersection, Not
 
-from reannotate.ty_support import support_ty_extensions, TyType
+from reannotate.ty_support import support_ty, TyType
 
 
 def test_basic_func():
-    @support_ty_extensions
+    @support_ty
     def annotated(a: float & ~int): ...
 
     anno = get_annotations(annotated)['a']
@@ -22,7 +22,7 @@ def test_basic_func():
 
 
 def test_basic_cls():
-    @support_ty_extensions
+    @support_ty
     class Example:
         a: float & ~int
 
@@ -34,7 +34,7 @@ def test_basic_cls():
 
 
 def test_hashable_map():
-    @support_ty_extensions
+    @support_ty
     class Example:
         a: Hashable & Mapping[str, str]
 
@@ -43,7 +43,7 @@ def test_hashable_map():
 
 
 def test_triple_intersection():
-    @support_ty_extensions
+    @support_ty
     class Example:
         a: int & float & complex
 
@@ -78,7 +78,7 @@ def test_annotated_cls():
         def __and__(self, other):
             return Merge(self.val + other.val)
 
-    @support_ty_extensions
+    @support_ty
     class Example:
         a: Annotated[~int & float, Merge('abc') & Merge('def')]
 
@@ -90,7 +90,7 @@ def test_annotated_cls():
 def test_undefined_subscript():
     # Test the annotations are still transformed even if the containing generic is unknown
     # when initially retrieved.
-    @support_ty_extensions
+    @support_ty
     class Example:
         a: Unknown[float & ~int]
 
@@ -106,7 +106,7 @@ def test_resolved_annotations_ignored():
 
     annos = {'a': list[str | int]}
     Example.__annotations__ = annos
-    support_ty_extensions(Example)
+    support_ty(Example)
 
     # The annotations have not been touched
     assert Example.__annotations__ is annos
@@ -124,7 +124,7 @@ def test_user_annotate():
         raise NotImplementedError(format)
 
     Example.__annotate__ = annotate
-    support_ty_extensions(Example)
+    support_ty(Example)
 
     # Annotations still work
     assert Example.__annotations__ == annos
