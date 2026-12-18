@@ -7,7 +7,10 @@ import pytest
 
 from ty_extensions import Intersection, Not
 
-from reannotate.ty_support import support_ty, TyType
+from reannotate.ty_support import TyType, initialize_transformer, support_ty
+
+
+initialize_transformer()
 
 
 def test_basic_func():
@@ -130,15 +133,23 @@ def test_user_annotate():
     assert Example.__annotations__ == annos
 
 
-def test_ty_module():
-    from dataclasses import fields, InitVar
-    from examples_for_ty import BasicExample, DataclassExample
+class TestTyModule:
+    def test_basic(self):
+        from examples_for_ty import BasicExample
+        assert get_annotations(BasicExample)['a'] == Intersection[float, complex, Not[int]]
 
-    assert get_annotations(BasicExample)['a'] == Intersection[float, complex, Not[int]]
+    def test_dataclass(self):
+        from dataclasses import fields
+        from examples_for_ty import DataclassExample
 
-    # ClassVar and InitVar identified and not kept in fields
-    assert len(fields(DataclassExample)) == 0
+        # ClassVar and InitVar identified and not kept in fields
+        assert len(fields(DataclassExample)) == 0
 
-    inner_fields = DataclassExample.__dataclass_fields__
-    assert inner_fields["classvar"].type == ClassVar[Intersection[float, Not[int]]]
-    assert inner_fields["initvar"].type.type == Intersection[float, Not[int]]
+        inner_fields = DataclassExample.__dataclass_fields__
+        assert inner_fields["classvar"].type == ClassVar[Intersection[float, Not[int]]]
+        assert inner_fields["initvar"].type.type == Intersection[float, Not[int]]
+
+    def test_not_doubled(self):
+        # A test that reannotate callables are used directly without re-patching
+        from examples_for_ty import NoDoublePatch
+        assert get_annotations(NoDoublePatch)['a'] == Intersection[float, complex, Not[int]]
