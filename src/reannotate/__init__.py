@@ -122,6 +122,7 @@ class EvaluationContext:
     _is_class: bool
     _cells: Mapping[str, t.Any] | None
     _type_params: tuple[t.TypeVar | t.ParamSpec | t.TypeVarTuple, ...] | None
+    _extra_names: dict[str, t.Any] | None
 
     def __init__(
         self,
@@ -132,7 +133,7 @@ class EvaluationContext:
         is_class: bool = False,
         cells: Mapping[str, t.Any] | None = None,
         type_params: tuple[t.TypeVar | t.ParamSpec | t.TypeVarTuple, ...] | None = None,
-        extra_names: Mapping[str, t.Any] | None = None,
+        extra_names: dict[str, t.Any] | None = None,
     ):
         self.globals = globals
         self._locals = locals
@@ -144,6 +145,26 @@ class EvaluationContext:
 
     def __repr__(self):
         return f"<EvaluationContext global_keys={list(self.globals)!r}, local_keys={list(self.locals)!r}>"
+
+    def with_extra_names(self, names: Mapping[str, t.Any]) -> t.Self:
+        # Inject additional names to the evaluation context
+        # Used for transformations
+        if self._extra_names is not None:
+            extra_names = self._extra_names.copy()
+            extra_names.update(names)
+        else:
+            extra_names = dict(names)
+
+        new_inst = type(self)(
+            globals=self.globals,
+            locals=self._locals,
+            owner=self._owner,
+            is_class=self._is_class,
+            cells=self._cells,
+            type_params=self._type_params,
+            extra_names=extra_names,
+        )
+        return new_inst
 
     @classmethod
     def _from_forwardref(cls, ref: ForwardRef) -> t.Self:
@@ -342,12 +363,12 @@ class DeferredAnnotation:
         *,
         evaluation_context: EvaluationContext | None = None,
         resolved_value: _Sentinel | t.Any = _sentinel,
+        resolved_string: None | str = None,
     ) -> None:
         self._obj = obj
         self._evaluation_context = evaluation_context
-
-        self._as_str = None
         self._resolved_value = resolved_value
+        self._as_str = resolved_string
 
         self._origin = _sentinel
         self._args = None
@@ -369,7 +390,14 @@ class DeferredAnnotation:
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}({self.as_str!r})"
 
-    def __replace__(self, *, obj=_sentinel, evaluation_context=None, resolved_value=_sentinel):
+    def __replace__(
+        self,
+        *,
+        obj=_sentinel,
+        evaluation_context=None,
+        resolved_value=_sentinel,
+        resolved_string=None,
+    ):
         if obj is _sentinel:
             if isinstance(self._obj, ast.expr):
                 # Recreate the AST expression to make a new copy to prevent mutating the original
@@ -381,7 +409,13 @@ class DeferredAnnotation:
             evaluation_context = self.evaluation_context
 
         # resolved_value is not carried to a new annotation as the object or context will have changed
-        return type(self)(obj=obj, evaluation_context=evaluation_context, resolved_value=resolved_value)
+        # The string value on the other hand is kept from the original annotation
+        return type(self)(
+            obj=obj,
+            evaluation_context=evaluation_context,
+            resolved_value=resolved_value,
+            resolved_string=self.as_str if resolved_string is None else resolved_string,
+        )
 
     @property
     def is_resolved(self) -> bool:

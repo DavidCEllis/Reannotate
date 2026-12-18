@@ -28,16 +28,22 @@ dynamic = ['version']
 [project.urls]
 "Homepage" = "https://github.com/DavidCEllis/Reannotate"
 
+[project.optional-dependencies]
+ty = [
+    "ty-extensions>=0.4.0",
+]
+
 [dependency-groups]
 dev = [
     {include-group = "test"},
-    {include-group = "type-check"},
+    {include-group = "type-check"}
 ]
 
 test = [
     "pytest>=8.4",
     "pytest-cov>=6.1",
     "coverage-simple-excludes>=1.1.1",
+    "ty-extensions>=0.4.0",
 ]
 
 type-check = [
