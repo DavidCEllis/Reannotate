@@ -3,11 +3,9 @@ from dataclasses import dataclass
 from collections.abc import Hashable, Mapping
 from typing import Annotated, ClassVar
 
-import pytest
-
 from ty_extensions import Intersection, Not
 
-from reannotate.ty_support import TyType, initialize_transformer, support_ty
+from reannotate.ty_support import initialize_transformer, support_ty
 
 
 initialize_transformer()
@@ -51,26 +49,6 @@ def test_triple_intersection():
         a: int & float & complex
 
     assert get_annotations(Example)['a'] == Intersection[int, float, complex]
-
-
-def test_typealias():
-    type t = float & ~int
-    t = TyType(t)
-
-    assert call_evaluate_function(t.evaluate_value, format=Format.VALUE) == Intersection[float, Not[int]]
-    assert t.__value__ == Intersection[float, Not[int]]
-    assert call_evaluate_function(t.evaluate_value, format=Format.STRING) == "float & ~int"
-
-    with pytest.raises(TypeError):
-        t = str | int
-        t = TyType(t)
-
-    type g[T] = list[T]
-    params = g.__type_params__
-
-    g = TyType(g)
-
-    assert g.__type_params__ is params
 
 
 def test_annotated_cls():
@@ -153,3 +131,12 @@ class TestTyModule:
         # A test that reannotate callables are used directly without re-patching
         from examples_for_ty import NoDoublePatch
         assert get_annotations(NoDoublePatch)['a'] == Intersection[float, complex, Not[int]]
+
+    def test_type_alias(self):
+        from examples_for_ty import alias
+
+        anno = call_evaluate_function(alias.evaluate_value, format=Format.VALUE)
+        assert anno == Intersection[float, complex, Not[int]]
+
+        anno_str = call_evaluate_function(alias.evaluate_value, format=Format.STRING)
+        assert anno_str == "float & complex & ~int"

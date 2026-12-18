@@ -1,4 +1,10 @@
-__lazy_modules__ = ["annotationlib", "types", "typing", "ty_extensions"]
+__lazy_modules__ = [
+    "annotationlib",
+    "collections.abc",
+    "types",
+    "typing",
+    "ty_extensions",
+]
 
 import annotationlib
 import ast
@@ -6,9 +12,9 @@ import sys
 import types
 import typing as t
 
-from functools import wraps
-
 from annotationlib import Format
+from collections.abc import Callable
+from functools import wraps
 
 import ty_extensions
 
@@ -79,20 +85,28 @@ class _TyAnnotationTransformer(ast.NodeTransformer):
         return node
 
 
-def get_patched_annotate(annotate_func, owner=None):
-    annos = call_annotate_deferred(annotate_func, owner=owner)
-    transformed_annos = {}
-    for k, v in annos.items():
-        if (context := v.evaluation_context):
-            transformer = _TyAnnotationTransformer(context)
-            new_ast = transformer.visit(v.as_ast)
-            new_context = context.with_extra_names(transformer.extra_names)
-            transformed_annos[k] = v.__replace__(
-                obj=new_ast,
-                evaluation_context=new_context,
-            )
-        else:
-            transformed_annos[k] = v
+def _transform_annotation(anno: DeferredAnnotation) -> DeferredAnnotation:
+    if (context := anno.evaluation_context):
+        transformer = _TyAnnotationTransformer(context)
+        new_ast = transformer.visit(anno.as_ast)
+        new_context = context.with_extra_names(transformer.extra_names)
+        anno = anno.__replace__(obj=new_ast, evaluation_context=new_context)
+    return anno
+
+
+def _get_patched_annotate(
+    annotate_func: t.Union[
+        ReAnnotate,
+        Callable[[Format], dict[str, t.Any]],
+        Callable[[Format], t.Any]
+    ],
+    owner: object = None,
+) -> ReAnnotate:
+    annos = call_annotate_deferred(
+        annotate_func,
+        owner=owner,
+    )
+    transformed_annos = {k: _transform_annotation(v) for k, v in annos.items()}
     return ReAnnotate(transformed_annos)
 
 
@@ -104,7 +118,7 @@ def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
     # Only replace annotations on objects with `__annotate__` functions
     annotate = getattr(obj, "__annotate__", None)
     if annotate and not isinstance(annotate, ReAnnotate):
-        obj.__annotate__ = get_patched_annotate(annotate, owner=obj)
+        obj.__annotate__ = _get_patched_annotate(annotate, owner=obj)
 
     # Apply the decorator to any interior annotated objects that have not already
     # been processed by reannotate.
@@ -113,44 +127,6 @@ def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
             support_ty(v)
 
     return obj
-
-
-class TyType:
-    # TypeAliasType's .evaluate_value can't be replaced, so wrap the object
-    __slots__ = ("_typealias", "_annotation_cache")
-    _typealias: t.TypeAliasType
-    _annotation_cache: DeferredAnnotation | None
-
-    def __init__(self, typealias: t.TypeAliasType):
-        self._typealias = typealias
-        self._annotation_cache = None
-
-        if not isinstance(typealias, t.TypeAliasType):
-            raise TypeError("Expected 'TypeAliasType' received, {type(typealias)!r}")
-
-    def __repr__(self):
-        return repr(self._typealias)
-
-    def evaluate_value(self, format: Format, /):
-        if self._annotation_cache is None:
-            anno = call_evaluate_deferred(self._typealias.evaluate_value)
-            context = anno.evaluation_context
-            # This can never be None if typealias is a true TypeAliasType
-            assert context is not None
-
-            transformer = _TyAnnotationTransformer(context)
-            new_ast = transformer.visit(anno.as_ast)
-            new_context = context.with_extra_names(transformer.extra_names)
-            self._annotation_cache = anno.__replace__(obj=new_ast, evaluation_context=new_context)
-
-        return self._annotation_cache.evaluate(format)
-
-    @property
-    def __value__(self):
-        return self.evaluate_value(Format.VALUE)
-
-    def __getattr__(self, name):
-        return getattr(self._typealias, name)
 
 
 # Evil lurks here
@@ -163,18 +139,28 @@ _old_get_dunder_annotations = annotationlib._get_dunder_annotations
 
 
 @wraps(_old_call_annotate)
-def _call_annotate_function(annotate, format, *, owner=None, **kwargs):
+def _call_annotate_function(annotate, format, *, owner=None, _is_evaluate=False, **kwargs):
     if isinstance(annotate, ReAnnotate):
         return annotate(format)
 
     module = getattr(annotate, "__module__", None)
     if module in TRANSFORM_MODULES:
-        new_annotate = get_patched_annotate(annotate, owner=owner)
-        if owner is not None:
-            owner.__annotate__ = new_annotate
-        return new_annotate(format)
+        if _is_evaluate:
+            anno = _transform_annotation(call_evaluate_deferred(annotate))
+            return anno.evaluate(format)
+        else:
+            new_annotate = _get_patched_annotate(annotate, owner=owner)
+            if owner is not None:
+                owner.__annotate__ = new_annotate
+            return new_annotate(format)
 
-    return _old_call_annotate(annotate, format, owner=owner, **kwargs)
+    return _old_call_annotate(  # type: ignore
+        annotate,
+        format,
+        owner=owner,
+        _is_evaluate=_is_evaluate,
+        **kwargs
+    )
 
 
 @wraps(_old_get_dunder_annotations)
