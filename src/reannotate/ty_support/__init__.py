@@ -9,7 +9,12 @@ from annotationlib import Format
 
 import ty_extensions
 
-from . import DeferredAnnotation, ReAnnotate, call_evaluate_deferred, get_deferred_annotations
+from .. import (
+    DeferredAnnotation,
+    ReAnnotate,
+    call_evaluate_deferred,
+    get_deferred_annotations,
+)
 
 TYPE_CHECKING = False
 
