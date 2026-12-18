@@ -1,9 +1,9 @@
 from dataclasses import dataclass, InitVar
 from typing import ClassVar
 
-from reannotate.ty_support import support_ty_syntax_in_module, support_ty
+from reannotate.ty_support import enable_ty_syntax, support_ty
 
-support_ty_syntax_in_module()
+enable_ty_syntax()
 
 
 type alias = float & complex & ~int
