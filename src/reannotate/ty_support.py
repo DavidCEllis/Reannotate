@@ -114,6 +114,9 @@ def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
     """
     A Decorator for classes or functions to replace their annotate functions with
     ones that support ty's extended syntax for intersections and negations.
+
+    This is necessary if you wish to avoid the module patching or you have something
+    old that is still using `__annotations__`.
     """
     # Only replace annotations on objects with `__annotate__` functions
     annotate = getattr(obj, "__annotate__", None)
@@ -173,7 +176,15 @@ def _get_dunder_annotations(obj):
     return _old_get_dunder_annotations(obj)
 
 
-def initialize_transformer():
+def initialize_transformer() -> None:
+    """
+    Initialize support for transformations.
+
+    This is called automatically by `enable_ty_syntax`, but can be called manually
+    before other modules may be imported to improve startup time as it traverses
+    all existing modules to patch `call_annotate_function` if it has not already
+    been replaced.
+    """
     if annotationlib.call_annotate_function is not _call_annotate_function:
         annotationlib.call_annotate_function = _call_annotate_function
         annotationlib._get_dunder_annotations = _get_dunder_annotations
@@ -190,7 +201,13 @@ def initialize_transformer():
                     module_dict[k] = _call_annotate_function
 
 
-def enable_ty_syntax(module_name: str | None = None):
+def enable_ty_syntax(module_name: str | None = None) -> None:
+    """
+    Enable support for ty's intersection and negation syntax for all annotate functions
+    within a module.
+
+    Call this at the top of the module.
+    """
     initialize_transformer()
     module = sys._getframemodulename(1) if module_name is None else module_name
     if module is not None:
