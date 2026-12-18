@@ -1,7 +1,7 @@
 from dataclasses import dataclass, InitVar
 from typing import ClassVar
 
-from reannotate.ty_support import enable_ty_syntax, support_ty
+from reannotate.type_transformations.ty import enable_ty_syntax, support_ty
 
 enable_ty_syntax()
 

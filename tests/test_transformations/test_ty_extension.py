@@ -1,3 +1,4 @@
+# type: ignore
 from annotationlib import call_evaluate_function, get_annotations, Format
 from dataclasses import dataclass
 from collections.abc import Hashable, Mapping
@@ -5,7 +6,8 @@ from typing import Annotated, ClassVar
 
 from ty_extensions import Intersection, Not
 
-from reannotate.ty_support import initialize_transformer, support_ty
+from reannotate.type_transformations import initialize_transformer
+from reannotate.type_transformations.ty import support_ty
 
 
 initialize_transformer()
