@@ -1,8 +1,9 @@
-__lazy_modules__ = ["typing"]
+__lazy_modules__ = ["typing", "warnings"]
 
 import ast
 import sys
 import typing
+import warnings
 
 from . import (AnnotationTransformer, add_module_transformer)
 
@@ -32,6 +33,10 @@ def enable_pep835_syntax(module_name: str | None = None) -> None:
 
     Call this at the top of the module.
     """
+    warnings.warn(
+        "PEP 835 syntax support is experimental and will be removed if the PEP is rejected",
+        category=DeprecationWarning,
+    )
     module = sys._getframemodulename(1) if module_name is None else module_name
     if module is not None:
         add_module_transformer(module, PEP835Transformer)

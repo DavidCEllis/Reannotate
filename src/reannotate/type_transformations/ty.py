@@ -4,11 +4,13 @@ __lazy_modules__ = [
     "types",
     "typing",
     "ty_extensions",
+    "warnings",
 ]
 
 import ast
 import sys
 import types
+import warnings
 
 import ty_extensions
 
@@ -94,6 +96,10 @@ def enable_ty_syntax(module_name: str | None = None, pep_835: bool = False) -> N
     module = sys._getframemodulename(1) if module_name is None else module_name
     if module is not None:
         if pep_835:
+            warnings.warn(
+                "PEP 835 syntax support is experimental and will be removed if the PEP is rejected",
+                category=DeprecationWarning,
+            )
             add_module_transformer(module, TyPEP835Transformer)
         else:
             add_module_transformer(module, TyAnnotationTransformer)
