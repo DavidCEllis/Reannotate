@@ -1,3 +1,10 @@
+"""
+This module contains tools for creating type transformations that allow for some
+syntactically valid expressions that don't currently work at runtime to be used
+in annotations. This supports syntax such as `ty`'s `&` and `~` for intersection
+and negation types.
+"""
+
 __lazy_modules__ = [
     "annotationlib",
     "collections.abc",
