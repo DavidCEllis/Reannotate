@@ -8,6 +8,7 @@ __lazy_modules__ = [
 import annotationlib
 import ast
 import sys
+import types
 import typing as t
 
 from annotationlib import Format
@@ -41,7 +42,7 @@ class AnnotationTransformer(ast.NodeTransformer):
 
     def visit_BinOp(self, node):
         if isinstance(node.op, ast.BitOr):
-            self.extra_names["__typing_union"] = t.Union
+            self.extra_names["__typing_union"] = types.UnionType
             node = ast.Subscript(
                 value=ast.Name(id="__typing_union"),
                 slice=ast.Tuple(elts=[node.left, node.right]),
