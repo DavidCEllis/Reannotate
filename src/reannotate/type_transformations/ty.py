@@ -18,6 +18,8 @@ from . import (
     get_patched_annotate,
 )
 
+from .pep_835 import PEP835Transformer
+
 from .. import (
     ReAnnotate,
 )
@@ -34,24 +36,10 @@ class TyAnnotationTransformer(AnnotationTransformer):
                 value=ast.Name(id=name),
                 slice=ast.Tuple(elts=[node.left, node.right])
             )
-        self.generic_visit(node)
-        return node
+            self.generic_visit(node)
+            return node
 
-    def visit_Subscript(self, node):
-        # Don't transform nodes that aren't the type in an `Annotated[T, other]`
-        if (typing := sys.modules.get("typing")):
-            name_node = node.value
-            try:
-                obj, _ = self.context.evaluate(name_node)
-            except Exception:
-                pass
-            else:
-                if obj is typing.Annotated:
-                    node.slice.elts[0] = self.visit(node.slice.elts[0])
-                    return node
-
-        self.generic_visit(node)
-        return node
+        return super().visit_BinOp(node)
 
     def visit_UnaryOp(self, node):
         if isinstance(node.op, ast.Invert):
@@ -61,8 +49,17 @@ class TyAnnotationTransformer(AnnotationTransformer):
                 value=ast.Name(id=name),
                 slice=node.operand,
             )
-        self.generic_visit(node)
-        return node
+            self.generic_visit(node)
+            return node
+
+        return super().visit_UnaryOp(node)
+
+
+class TyPEP835Transformer(PEP835Transformer, TyAnnotationTransformer):
+    """
+    Type transformer that supports both PEP835 `@` syntax for Annotated
+    and Ty's `&` and `~` syntax for intersection and negation.
+    """
 
 
 def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
@@ -87,7 +84,7 @@ def support_ty[T: type | types.FunctionType](obj: T, /) -> T:
     return obj
 
 
-def enable_ty_syntax(module_name: str | None = None) -> None:
+def enable_ty_syntax(module_name: str | None = None, pep_835: bool = False) -> None:
     """
     Enable support for ty's intersection and negation syntax for all annotate functions
     within a module.
@@ -96,4 +93,7 @@ def enable_ty_syntax(module_name: str | None = None) -> None:
     """
     module = sys._getframemodulename(1) if module_name is None else module_name
     if module is not None:
-        add_module_transformer(module, TyAnnotationTransformer)
+        if pep_835:
+            add_module_transformer(module, TyPEP835Transformer)
+        else:
+            add_module_transformer(module, TyAnnotationTransformer)

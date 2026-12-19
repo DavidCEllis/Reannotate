@@ -39,6 +39,40 @@ class AnnotationTransformer(ast.NodeTransformer):
         self.context = context
         self.extra_names = {}
 
+    def visit_BinOp(self, node):
+        if isinstance(node.op, ast.BitOr):
+            self.extra_names["__typing_union"] = t.Union
+            node = ast.Subscript(
+                value=ast.Name(id="__typing_union"),
+                slice=ast.Tuple(elts=[node.left, node.right]),
+            )
+
+        self.generic_visit(node)
+        return node
+
+    def visit_Subscript(self, node):
+        # General support to prevent transformation of typing.Annotated
+        if (typing := sys.modules.get("typing")):
+            name_node = node.value
+            obj = self.extra_names.get(name_node)
+
+            if obj is None:
+                try:
+                    obj, _ = self.context.evaluate(name_node)
+                except Exception:
+                    pass
+
+            if obj is typing.Annotated:
+                node.slice.elts[0] = self.visit(node.slice.elts[0])
+                return node
+
+        self.generic_visit(node)
+        return node
+
+    def visit_UnaryOp(self, node):
+        self.generic_visit(node)
+        return node
+
 
 def transform_annotation(
     anno: DeferredAnnotation,
