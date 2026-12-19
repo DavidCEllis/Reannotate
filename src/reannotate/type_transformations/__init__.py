@@ -101,7 +101,7 @@ def get_patched_annotate(
     annotate_func: t.Union[
         ReAnnotate,
         Callable[[Format], dict[str, t.Any]],
-        Callable[[Format], t.Any]
+        Callable[[Format], t.Any],
     ],
     transformer: TransformerType,
     owner: object = None,
