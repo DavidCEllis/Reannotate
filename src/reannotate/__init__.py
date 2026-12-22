@@ -21,12 +21,9 @@ import types
 
 # This requires the use of some private functions and classes from annotationlib
 # The alternative would be vendoring their implementations.
+import annotationlib  # Needed for patching
 from annotationlib import (
-    _build_closure,
-    _get_dunder_annotations,
-    _stringify_single,
-    _Stringifier,
-    _StringifierDict,
+    _get_dunder_annotations,  # type: ignore
     Format,
     ForwardRef,
     type_repr,
@@ -82,6 +79,73 @@ class _Sentinel:
 
 
 _sentinel = _Sentinel()
+TRANSFORMERS: dict[str, TransformerType] = {}  # This holds the dict of currently active transformations
+
+type TransformerType = Callable[[EvaluationContext], AnnotationTransformer]
+
+
+class AnnotationTransformer(ast.NodeTransformer):
+    """
+    A basic class for annotation transformations.
+
+    This supports union syntax for forward references and avoiding transformations
+    for `Annotated` objects that are not the type hint.
+    """
+    __slots__ = ("context", "extra_names")
+
+    context: EvaluationContext
+    extra_names: dict[str, object]
+
+    def __init__(self, context: EvaluationContext):
+        self.context = context
+
+        # extra_names starts empty but should be unique to the transformer class
+        # this is done to defer imports if the annotation types are not needed
+        self.extra_names = {}
+
+    @classmethod
+    def enable(cls, module_name: str | None = None):
+        module_name = sys._getframemodulename(1) if module_name is None else module_name
+        if module_name is None:
+            raise ValueError(
+                "Enabling type transformations requires a module name and one could not be found"
+            )
+        patch_annotationlib()
+        TRANSFORMERS[module_name] = cls
+
+    def visit_BinOp(self, node):
+        if isinstance(node.op, ast.BitOr):
+            self.extra_names["__typing_union"] = types.UnionType
+            node = ast.Subscript(
+                value=ast.Name(id="__typing_union"),
+                slice=ast.Tuple(elts=[node.left, node.right]),
+            )
+
+        self.generic_visit(node)
+        return node
+
+    def visit_Subscript(self, node):
+        # General support to prevent transformation of typing.Annotated
+        if (typing := sys.modules.get("typing")):
+            name_node = node.value
+            obj = self.extra_names.get(name_node)
+
+            if obj is None:
+                try:
+                    obj, _ = self.context.evaluate(name_node)
+                except Exception:
+                    pass
+
+            if obj is typing.Annotated:
+                node.slice.elts[0] = self.visit(node.slice.elts[0])
+                return node
+
+        self.generic_visit(node)
+        return node
+
+    def visit_UnaryOp(self, node):
+        self.generic_visit(node)
+        return node
 
 
 class _NameReplacer(ast.NodeTransformer):
@@ -145,26 +209,6 @@ class EvaluationContext:
 
     def __repr__(self):
         return f"<EvaluationContext global_keys={list(self.globals)!r}, local_keys={list(self.locals)!r}>"
-
-    def with_extra_names(self, names: Mapping[str, t.Any]) -> t.Self:
-        # Inject additional names to the evaluation context
-        # Used for transformations
-        if self._extra_names is not None:
-            extra_names = self._extra_names.copy()
-            extra_names.update(names)
-        else:
-            extra_names = dict(names)
-
-        new_inst = type(self)(
-            globals=self.globals,
-            locals=self._locals,
-            owner=self._owner,
-            is_class=self._is_class,
-            cells=self._cells,
-            type_params=self._type_params,
-            extra_names=extra_names,
-        )
-        return new_inst
 
     @classmethod
     def _from_forwardref(cls, ref: ForwardRef) -> t.Self:
@@ -308,7 +352,7 @@ class EvaluationContext:
             if not use_forwardref:
                 raise
 
-        new_locals = _StringifierDict(
+        new_locals = annotationlib._StringifierDict(
             {**builtins.__dict__, **self.globals, **locals},
             globals=self.globals,
             owner=self._owner,
@@ -346,6 +390,7 @@ class DeferredAnnotation:
         "_resolved_value",
         "_origin",
         "_args",
+        "_transformer",
     )
 
     _obj: object
@@ -357,6 +402,9 @@ class DeferredAnnotation:
     _origin: _Sentinel | None | DeferredAnnotation
     _args: None | tuple[DeferredAnnotation, ...]
 
+    # AST Transformer for transforming annotations
+    _transformer: AnnotationTransformer | None
+
     def __init__(
         self,
         obj: object,
@@ -364,6 +412,7 @@ class DeferredAnnotation:
         evaluation_context: EvaluationContext | None = None,
         resolved_value: _Sentinel | t.Any = _sentinel,
         resolved_string: None | str = None,
+        transformer: AnnotationTransformer | None = None
     ) -> None:
         self._obj = obj
         self._evaluation_context = evaluation_context
@@ -372,6 +421,8 @@ class DeferredAnnotation:
 
         self._origin = _sentinel
         self._args = None
+
+        self._transformer = transformer
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, DeferredAnnotation):
@@ -397,6 +448,7 @@ class DeferredAnnotation:
         evaluation_context=None,
         resolved_value=_sentinel,
         resolved_string=None,
+        transformer=None,
     ):
         if obj is _sentinel:
             if isinstance(self._obj, ast.expr):
@@ -415,7 +467,19 @@ class DeferredAnnotation:
             evaluation_context=evaluation_context,
             resolved_value=resolved_value,
             resolved_string=self.as_str if resolved_string is None else resolved_string,
+            transformer=self.transformer if transformer is None else transformer
         )
+
+    def replace_transformer(self, transformer_type: TransformerType):
+        """
+        A simplified replace to change the transformer type for a class.
+
+        If the instance does not have a context and so does not support transformations,
+        this returns a copy of the original object without a transformer.
+        """
+        if context := self.evaluation_context:
+            return self.__replace__(transformer=transformer_type(context))
+        return self.__replace__()
 
     @property
     def is_resolved(self) -> bool:
@@ -485,6 +549,10 @@ class DeferredAnnotation:
             self._evaluation_context = EvaluationContext._from_forwardref(self._obj)
         return self._evaluation_context
 
+    @property
+    def transformer(self) -> AnnotationTransformer | None:
+        return self._transformer
+
     @_overload
     def evaluate(
         self,
@@ -538,10 +606,19 @@ class DeferredAnnotation:
                     (context := self.evaluation_context)
                     and (isinstance(self._obj, (str, ast.expr)))
                 ):
+                    extra_names = dict(extra_names) if extra_names else {}
+                    # Perform AST transformations if there is a transformer
+                    if transformer := self.transformer:
+                        eval_obj = transformer.visit(self.as_ast)
+                        if transformer.extra_names:
+                            extra_names |= transformer.extra_names
+                    else:
+                        eval_obj = self._obj
+
                     #fmt: on
                     try:
                         result = context.evaluate(
-                            self._obj,
+                            eval_obj,
                             use_forwardref,
                             extra_names,
                         )
@@ -553,16 +630,22 @@ class DeferredAnnotation:
                             self._resolved_value = result[0]
                         return result[0]
 
-                    # Try to construct a forwardref
+                    # Evaluation failed, try to construct a forwardref
+                    # Needs to be the original or transformed string with original names
+                    if isinstance(eval_obj, ast.expr) and self.transformer:
+                        ref_str = ast.unparse(eval_obj)
+                    else:
+                        ref_str = self._raw_string
+
                     ref = ForwardRef(
-                        self._raw_string,  # This needs to have the original names
+                        ref_str,
                         owner=context._owner,
                         is_class=context._is_class,
                     )
                     # Patch in cell/globals/extra names
                     ref.__globals__ = context.globals
                     ref.__cell__ = context._cells
-                    ref.__extra_names__ = context._extra_names
+                    ref.__extra_names__ = extra_names
 
                     return ref
 
@@ -752,10 +835,19 @@ def call_annotate_deferred(
 
     value_annotations: _Sentinel | dict[str, t.Any] = _sentinel
 
+    module_name = getattr(annotate, "__module__", None)
+    if module_name:
+        transformer_cls = TRANSFORMERS.get(module_name)
+    else:
+        transformer_cls = None
+
     if not skip_globals_check:
         try:
-            # Used to cache value annotations for deferred if successful
-            value_annotations = annotate(Format.VALUE_WITH_FAKE_GLOBALS)
+            # If there is no transformer and VALUE annotations work, cache them for later
+            if transformer_cls:
+                annotate(Format.VALUE_WITH_FAKE_GLOBALS)
+            else:
+                value_annotations = annotate(Format.VALUE_WITH_FAKE_GLOBALS)
         except NotImplementedError:
             # Deferred annotations and VALUE_WITH_FAKE_GLOBALS are not supported: fallback to VALUE
             return {k: DeferredAnnotation(v) for k, v in annotate(Format.VALUE).items()}
@@ -776,9 +868,9 @@ def call_annotate_deferred(
 
     # Logic taken from call_annotate_function in annotationlib.py
     # Modified from the logic for STRING annotations
-    globals = _StringifierDict({}, format=Format.STRING)
+    globals = annotationlib._StringifierDict({}, format=Format.STRING)
     is_class = isinstance(owner, type)
-    closure, cell_dict = _build_closure(
+    closure, cell_dict = annotationlib._build_closure(
         annotate, owner, is_class, globals, allow_evaluation=False
     )
     func = types.FunctionType(
@@ -798,18 +890,20 @@ def call_annotate_deferred(
         cells=cell_dict,
     )
 
+    transformer = transformer_cls(context) if transformer_cls else None
+
     # Don't add an evaluation context for literal strings in annotations
     # This prevents them from being accidentally evaluated
     # See TestStringLiteral
-
     if _is_evaluate:
         return DeferredAnnotation(
             (
                 annos.__ast_node__
-                if isinstance(annos, _Stringifier)
-                else _stringify_single(annos)
+                if isinstance(annos, annotationlib._Stringifier)
+                else annotationlib._stringify_single(annos)
             ),
             evaluation_context=context if not isinstance(annos, str) else None,
+            transformer=transformer if not isinstance(annos, str) else None,
             resolved_value=value_annotations,
         )
     else:
@@ -827,10 +921,11 @@ def call_annotate_deferred(
                 key: DeferredAnnotation(
                     (
                         val.__ast_node__
-                        if isinstance(val, _Stringifier)
-                        else _stringify_single(val)
+                        if isinstance(val, annotationlib._Stringifier)
+                        else annotationlib._stringify_single(val)
                     ),
                     evaluation_context=context if not isinstance(val, str) else None,
+                    transformer=transformer if not isinstance(val, str) else None,
                     resolved_value=_sentinel,
                 )
                 for key, val in annos.items()
@@ -841,14 +936,15 @@ def call_annotate_deferred(
                 key: DeferredAnnotation(
                     (
                         val.__ast_node__
-                        if isinstance(val, _Stringifier)
-                        else _stringify_single(val)
+                        if isinstance(val, annotationlib._Stringifier)
+                        else annotationlib._stringify_single(val)
                     ),
                     evaluation_context=context if not isinstance(val, str) else None,
+                    transformer=transformer if not isinstance(val, str) else None,
                     resolved_value=value_annotations[key],  # type: ignore
                 )
                 for key, val in annos.items()
-                if key in value_annotations
+                if key in value_annotations  # type: ignore
             }
 
         return deferred_annos
@@ -887,7 +983,7 @@ def get_deferred_annotations(
         # call_annotate_deferred will always return a new dict
         return ann
 
-    # Fallback, try `__annotations__`
+    # Fallback, try unpatched `__annotations__`
     ann = _get_dunder_annotations(obj)
 
     if ann is not None:
@@ -950,3 +1046,75 @@ def get_origin(anno: DeferredAnnotation) -> DeferredAnnotation | None:
 
 def get_args(anno: DeferredAnnotation) -> tuple[DeferredAnnotation, ...]:
     return anno.__args__
+
+
+# Type transformation patching support
+# This logic replaces call_annotate_function in annotationlib with one that
+# transforms annotate functions from modules that have been registered
+_old_call_annotate = annotationlib.call_annotate_function
+
+# Needs to be replaced for Format.VALUE in get_annotations
+_old_get_dunder_annotations = annotationlib._get_dunder_annotations
+
+
+def _patched_call_annotate_function(annotate, format, *, owner=None, _is_evaluate=False, **kwargs):
+    if isinstance(annotate, ReAnnotate):
+        return annotate(format)
+
+    module = getattr(annotate, "__module__", None)
+    if module in TRANSFORMERS:
+        if _is_evaluate:
+            anno = call_evaluate_deferred(annotate)
+            return anno.evaluate(format)
+        else:
+            # For caching/performance, we replace the original annotate function on the object
+            new_annotate = ReAnnotate(call_annotate_deferred(annotate, owner=owner))
+            if owner is not None:
+                owner.__annotate__ = new_annotate
+            return new_annotate(format)
+
+    return _old_call_annotate(  # type: ignore
+        annotate,
+        format,
+        owner=owner,
+        _is_evaluate=_is_evaluate,
+        **kwargs
+    )
+
+
+def _patched_get_dunder_annotations(obj):
+    module = getattr(obj, "__module__", None)
+    # Block __annotations__ if the module has a transformer and the object has an
+    # __annotate__ function.
+    if module in TRANSFORMERS and getattr(obj, "__annotate__", None) is not None:
+        return None
+    return _old_get_dunder_annotations(obj)
+
+
+def patch_annotationlib() -> None:
+    """
+    Patch the annotation retrieval functions in annotationlib to support type transformations.
+
+    This is called automatically when enabling an AnnotationTransformer, but can be called manually
+    before other modules may be imported to improve startup time as it traverses all existing modules
+    to patch `call_annotate_function` if it has not already been replaced.
+    """
+    if annotationlib.call_annotate_function is not _patched_call_annotate_function:
+        # Update the wrappers as they are being added - done to defer the `functools` import
+        from functools import update_wrapper
+        update_wrapper(_patched_call_annotate_function, _old_call_annotate)
+        update_wrapper(_patched_get_dunder_annotations, _old_get_dunder_annotations)
+
+        annotationlib.call_annotate_function = _patched_call_annotate_function
+        annotationlib._get_dunder_annotations = _patched_get_dunder_annotations
+        # Attempt to replace all references in existing modules
+        # Only for call_annotate_function as _get_dunder_annotations is private
+        for name, module in sys.modules.items():
+            if name == __name__:
+                # Don't replace the function in this module
+                continue
+
+            module_dict = module.__dict__
+            for k, v in module_dict.copy().items():
+                if v is _old_call_annotate:
+                    module_dict[k] = _patched_call_annotate_function

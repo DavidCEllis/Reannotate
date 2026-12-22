@@ -5,11 +5,20 @@ import sys
 import typing
 import warnings
 
-from . import (AnnotationTransformer, add_module_transformer)
+from .. import AnnotationTransformer
 
 
 class PEP835Transformer(AnnotationTransformer):
     __slots__ = ()
+
+    @classmethod
+    def enable(cls, module_name: str | None = None) -> None:
+        module_name = sys._getframemodulename(1) if module_name is None else module_name
+        warnings.warn(
+            "PEP 835 syntax support is experimental and will be removed if the PEP is rejected",
+            category=DeprecationWarning,
+        )
+        super().enable(module_name)
 
     def _unpack_chain_annotated(self, node: ast.expr) -> list[ast.expr]:
         # Annotated itself doesn't handle nested instances that contain stringifiers
@@ -38,19 +47,3 @@ class PEP835Transformer(AnnotationTransformer):
             )
             return new_node
         return super().visit_BinOp(node)
-
-
-def enable_pep835_syntax(module_name: str | None = None) -> None:
-    """
-    Enable support for ty's intersection and negation syntax for all annotate functions
-    within a module.
-
-    Call this at the top of the module.
-    """
-    warnings.warn(
-        "PEP 835 syntax support is experimental and will be removed if the PEP is rejected",
-        category=DeprecationWarning,
-    )
-    module = sys._getframemodulename(1) if module_name is None else module_name
-    if module is not None:
-        add_module_transformer(module, PEP835Transformer)

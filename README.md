@@ -16,25 +16,80 @@ Unlike `Format.FORWARDREF`, `get_deferred_annotations` will always return
 
 ## Usage
 
-### Experimental support for ty's intersection and negation syntax
+### Experimental support for type transformations
 
-`reannotate.ty_support` provides a `support_ty` decorator to support ty's `&` and `~` syntax 
-for intersection and negation at runtime. If used on a class this will also handle transforming 
-the annotations for all methods (and inline classes) within.
+Some tools such as `ty` support additional syntax for annotations that normally can't be
+evaluated at runtime. `reannotate` provides some experimental hooks that will convert these
+types to their appropriate runtime types through AST transformation.
+
+These hooks are installed per-module to avoid potentially interfering with other valid uses of the
+same annotation syntax in other modules.
+
+#### Ty's intersection and negation syntax
 
 ```python
 from annotationlib import get_annotations
-from reannotate.ty_support import support_ty
+from reannotate.type_transformers.ty import TyTransformer
 
-@support_ty
+TyTransformer.enable()
+
 class Example:
     a: float & ~int
 
-print(get_annotations(Example))
+print(get_annotations(Example)['a'])
 ```
 
+```python
+ty_extensions.Intersection[float, ty_extensions.Not[int]]
 ```
-{'a': ty_extensions.Intersection[float, ty_extensions.Not[int]]}
+
+This requires `ty_extensions`, which can either be installed separately or via the `ty` extra.
+
+#### Union syntax with forward references
+
+With regular annotations, using the union syntax with an element that is a forward reference
+is not guaranteed to create a union at runtime as the implementation uses `__or__`. This makes
+it possible to extract partial information from a union syntax annotation.
+
+```python
+from annotationlib import get_annotations, Format
+from reannotate import AnnotationTransformer
+
+class Example:
+    a: str | Unknown
+
+print(get_annotations(Example, format=Format.FORWARDREF)['a'])
+
+# Now enable the `reannotate` transformations
+AnnotationTransformer.enable()
+print(get_annotations(Example, format=Format.FORWARDREF)['a'])
+```
+
+```python
+ForwardRef('str | Unknown', is_class=True, owner=<class '__main__.Example'>)
+str | ForwardRef('Unknown', is_class=True, owner=<class '__main__.Example'>)
+```
+
+#### Demonstration support for PEP 835's proposed `Annotated` syntax
+
+PEP 835 proposes allowing the use of `A @ B` to indicate `Annotated[A, B]`.
+As an alternate demonstration of the type transformations `reannotate` can support this syntax
+at runtime.
+
+```python
+from annotationlib import get_annotations
+from reannotate.type_transformers.pep_835 import PEP835Transformer
+
+PEP835Transformer.enable()
+
+class Example:
+    a: str @ "Metadata"
+
+print(get_annotations(Example)['a'])
+```
+
+```python
+{'a': typing.Annotated[str, 'Metadata']}
 ```
 
 ### Retrieving deferred annotations

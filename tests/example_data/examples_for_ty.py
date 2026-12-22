@@ -1,9 +1,9 @@
 from dataclasses import dataclass, InitVar
 from typing import ClassVar
 
-from reannotate.type_transformations.ty import enable_ty_syntax, support_ty
+from reannotate.type_transformers.ty import TyTransformer
 
-enable_ty_syntax()
+TyTransformer.enable()
 
 
 type alias = float & complex & ~int
@@ -19,6 +19,5 @@ class DataclassExample:
     initvar: InitVar[float & ~int]
 
 
-@support_ty
-class NoDoublePatch:
-    a: float & complex & ~int
+class UnionWithIntersection:
+    a: str | (float & ~int)
