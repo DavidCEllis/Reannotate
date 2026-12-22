@@ -1,28 +1,30 @@
 # Reannotate
 
 This library acts as an extension to the new deferred annotations that arrived as part of
-PEP-649/749 in Python 3.14.
+PEP-649/749 in Python 3.14. As such this library requires Python 3.14 or later.
 
-Its main purpose is to make it possible to manipulate PEP-649/749 annotations in order to
-recreate `__annotate__` functions that support all of the new annotations formats. It
-should be as simple to manipulate and change annotations to create new `__annotate__`
-functions with `reannotate` as it was to manipulate and create new `__annotations__` under
-older versions of Python.
+Its main purpose is to make it possible to manipulate PEP-649/749 annotations in order to recreate
+`__annotate__` functions that support all of the new annotations formats. It should be as simple to
+manipulate and change annotations to create new `__annotate__` functions with `reannotate` as it was
+to manipulate and create new `__annotations__` under older versions of Python.
 
 It also makes it easy to retrieve annotations and evaluate them individually.
 
-Unlike `Format.FORWARDREF`, `get_deferred_annotations` will always return
-`DeferredAnnotation` objects as the values of the annotations dictionary.
+Unlike `Format.FORWARDREF`, `get_deferred_annotations` will always return `DeferredAnnotation`
+objects as the values of the annotations dictionary.
+
+Since v0.2.0 there is also experimental support for type transformations to support runtime usage of
+otherwise invalid type hints.
 
 ## Usage
 
 ### Experimental support for type transformations
 
-Some tools such as `ty` support additional syntax for annotations that normally can't be
-evaluated at runtime. `reannotate` provides some experimental hooks that will convert these
-types to their appropriate runtime types through AST transformation.
+Some tools such as `ty` support additional syntax for annotations that normally can't be evaluated
+at runtime. `reannotate` provides some experimental hooks that will convert these types to their
+appropriate runtime types through AST transformation.
 
-These hooks are installed per-module to avoid potentially interfering with other valid uses of the
+These hooks need to be registered per-module to avoid potentially interfering with other valid uses of the
 same annotation syntax in other modules.
 
 #### Ty's intersection and negation syntax
@@ -47,9 +49,9 @@ This requires `ty_extensions`, which can either be installed separately or via t
 
 #### Union syntax with forward references
 
-With regular annotations, using the union syntax with an element that is a forward reference
-is not guaranteed to create a union at runtime as the implementation uses `__or__`. This makes
-it possible to extract partial information from a union syntax annotation.
+With regular annotations, using the union syntax with an element that is a forward reference is not
+guaranteed to create a union at runtime as the implementation uses `__or__`. This makes it possible
+to extract partial information from a union syntax annotation.
 
 ```python
 from annotationlib import get_annotations, Format
@@ -72,9 +74,8 @@ str | ForwardRef('Unknown', is_class=True, owner=<class '__main__.Example'>)
 
 #### Demonstration support for PEP 835's proposed `Annotated` syntax
 
-PEP 835 proposes allowing the use of `A @ B` to indicate `Annotated[A, B]`.
-As an alternate demonstration of the type transformations `reannotate` can support this syntax
-at runtime.
+PEP 835 proposes allowing the use of `A @ B` to indicate `Annotated[A, B]`. As an alternate
+demonstration of the type transformations `reannotate` can support this syntax at runtime.
 
 ```python
 from annotationlib import get_annotations
@@ -94,8 +95,7 @@ print(get_annotations(Example)['a'])
 
 ### Retrieving deferred annotations
 
-`get_deferred_annotations` is provided to retrieve deferred annotations from an annotated
-object:
+`get_deferred_annotations` is provided to retrieve deferred annotations from an annotated object:
 
 ```python
 from pprint import pp
@@ -117,8 +117,8 @@ pp(annos)
  'c': DeferredAnnotation('str | undefined')}
 ```
 
-To use the `DeferredAnnotation` objects, they have an `.evaluate()` method that supports
-the standard `annotationlib` formats:
+To use the `DeferredAnnotation` objects, they have an `.evaluate()` method that supports the
+standard `annotationlib` formats:
 
 ```python
 from annotationlib import Format
@@ -173,15 +173,15 @@ print(call_annotate_function(new_annos, format=Format.FORWARDREF))
 
 ### Handling Unions and Generics with forward references
 
-`reannotate` provides `get_origin` and `get_args` functions, analogous to those provided
-by `typing` that can get the origin and arguments of genericised annotations even if there
-are forward references.
+`reannotate` provides `get_origin` and `get_args` functions, analogous to those provided by `typing`
+that can get the origin and arguments of genericised annotations even if there are forward
+references.
 
-Unlike `typing` the objects will be returned in `DeferredAnnotation` format. This allows
-for some of them to be forward references.
+Unlike `typing` the objects will be returned in `DeferredAnnotation` format. This allows for some of
+them to be forward references.
 
-Note: This relies on the assumption that the objects in question are types, and as such
-`|` indicates a union
+Note: This relies on the assumption that the objects in question are types, and as such `|`
+indicates a union
 
 ```python
 from reannotate import get_deferred_annotations, get_origin, get_args
@@ -210,18 +210,17 @@ DeferredAnnotation('unknown')
 (DeferredAnnotation('str'),)
 ```
 
-The primary purpose of these functions is to allow for extracting arguments from generics
-to create new annotations. For example, using the argument to `InitVar` as the annotation
-for `__init__` in something like dataclasses.
+The primary purpose of these functions is to allow for extracting arguments from generics to create
+new annotations. For example, using the argument to `InitVar` as the annotation for `__init__` in
+something like dataclasses.
 
 ## How does this differ from `Format.FORWARDREF`
 
 ### Resolution
 
-The `FORWARDREF` format always attempts to resolve annotations at runtime as far as
-possible, this means that the `ForwardRef` objects can be contained inside other objects
-and made more difficult to resolve. This resolution makes them unsuitable to use to
-generate new `__annotate__` callables.
+The `FORWARDREF` format always attempts to resolve annotations at runtime as far as possible, this
+means that the `ForwardRef` objects can be contained inside other objects and made more difficult to
+resolve. This resolution makes them unsuitable to use to generate new `__annotate__` callables.
 
 ```python
 from annotationlib import get_annotations, Format
@@ -240,18 +239,18 @@ DeferredAnnotation('list[ref]')
 ```
 
 In this case if `ref` is defined later, the `DeferredAnnotation` can be resolved using
-`.evaluate()`, but resolving the annotation from the `ForwardRef` format requires
-evaluating the reference inside the `GenericAlias` for `list`.
+`.evaluate()`, but resolving the annotation from the `ForwardRef` format requires evaluating the
+reference inside the `GenericAlias` for `list`.
 
-`DeferredAnnotation` also keeps the full string for the annotation and as such can be used
-to generate new `STRING` format annotations.
+`DeferredAnnotation` also keeps the full string for the annotation and as such can be used to
+generate new `STRING` format annotations.
 
 ## Use case examples
 
 ### A 'type' attribute on dataclass-like fields that evaluates
 
-With Python 3.14 annotations, dataclasses can now accept forward references without
-needing to use `__future__` annotations.
+With Python 3.14 annotations, dataclasses can now accept forward references without needing to use
+`__future__` annotations.
 
 Take for example a self referential class:
 
@@ -263,8 +262,8 @@ class Example:
     examples: list[Example]
 ```
 
-While this now works, the dataclass 'field' for 'examples' is fixed with the forward
-reference contained in the 'type' attribute.
+While this now works, the dataclass 'field' for 'examples' is fixed with the forward reference
+contained in the 'type' attribute.
 
 ```python
 examples_field = fields(Example)[0]
@@ -298,18 +297,17 @@ Output:
 list[__main__.Example]
 ```
 
-This is because internally, `ducktools-classbuilder` uses reannotate's
-`get_deferred_annotations` instead of `Format.FORWARDREF` and evaluates them only when
-`.type` is accessed.
+This is because internally, `ducktools-classbuilder` uses reannotate's `get_deferred_annotations`
+instead of `Format.FORWARDREF` and evaluates them only when `.type` is accessed.
 
 ### Adding fields automatically to a dataclass
 
 With the new annotations in Python 3.14 it is no longer always possible to retrieve
-`__annotations__`. To correctly handle inserting a field into a dataclass it is necessary
-to create a new `__annotate__` function.
+`__annotations__`. To correctly handle inserting a field into a dataclass it is necessary to create
+a new `__annotate__` function.
 
-Using `get_deferred_annotations` and `ReAnnotate`, this can now be done in a similar
-fashion as it was possible prior to Python 3.14.
+Using `get_deferred_annotations` and `ReAnnotate`, this can now be done in a similar fashion as it
+was possible prior to Python 3.14.
 
 ```python
 from annotationlib import get_annotations, Format
@@ -358,11 +356,11 @@ print(get_annotations(Example))
 
 ### Checking which annotations can be evaluated
 
-With the `FORWARDREF` format, it is not simple to know which annotations would fail to
-evaluate as forward references can be contained in other arbitrary objects.
+With the `FORWARDREF` format, it is not simple to know which annotations would fail to evaluate as
+forward references can be contained in other arbitrary objects.
 
-`DeferredAnnotation` instances have an `.is_resolved` property which indicates if the
-annotation has been fully evaluated.
+`DeferredAnnotation` instances have an `.is_resolved` property which indicates if the annotation has
+been fully evaluated.
 
 ```python
 from annotationlib import Format
@@ -387,25 +385,23 @@ print(annos['b'].is_resolved)  # False
 
 ### `__future__` annotations
 
-Deferred annotations are intended to act like regular annotations when called with the
-standard annotation evaluation methods in order to create new `__annotate__` functions
-that behave like the original.
+Deferred annotations are intended to act like regular annotations when called with the standard
+annotation evaluation methods in order to create new `__annotate__` functions that behave like the
+original.
 
-If `__future__` annotations are used, `get_deferred_annotations` will still get
-`DeferredAnnotation` objects, but all formats will evaluate to strings, as they do for
-`__future__` annotations with `annotationlib.get_annotations`.
+If `__future__` annotations are used, `get_deferred_annotations` will still get `DeferredAnnotation`
+objects, but all formats will evaluate to strings, as they do for `__future__` annotations with
+`annotationlib.get_annotations`.
 
 ### Literal string annotations
 
-Literal strings in annotations are treated as if they are from `__future__` annotations.
-They will not have an associated evaluation context to prevent accidental attempts at
-evaluation. This is done to be consistent with how they would be returned from
-`get_annotations` without `eval_str`.
+Literal strings in annotations are treated as if they are from `__future__` annotations. They will
+not have an associated evaluation context to prevent accidental attempts at evaluation. This is done
+to be consistent with how they would be returned from `get_annotations` without `eval_str`.
 
 ### Type Aliases
 
-Like `get_annotations`, type aliases inside `DeferredAnnotation` objects will not be
-evaluated.
+Like `get_annotations`, type aliases inside `DeferredAnnotation` objects will not be evaluated.
 
 ```python
 from reannotate import get_deferred_annotations
@@ -422,12 +418,12 @@ print(v_anno.evaluate())  # Vector
 
 ### Conditional annotations
 
-If there are annotations that should not be present due to a condition, this condition
-will not be respected if the `__annotate__` function fails under `Format.VALUE` annotations.
+If there are annotations that should not be present due to a condition, this condition will not be
+respected if the `__annotate__` function fails under `Format.VALUE` annotations.
 
-This is due to deferred annotations being built on `Format.STRING` annotations which
-also don't respect conditional annotations. If `Format.VALUE` will succeed this is used
-to filter out conditional annotations.
+This is due to deferred annotations being built on `Format.STRING` annotations which also don't
+respect conditional annotations. If `Format.VALUE` will succeed this is used to filter out
+conditional annotations.
 
 ```python
 from reannotate import get_deferred_annotations
@@ -455,14 +451,13 @@ The condition is also ignored if the fake globals check is skipped.
 
 ## What about getting this in the stdlib?
 
-Ideally I would like to get this kind of functionality from the stdlib, as currently it
-relies on a number of private functions from `annotationlib`. This started as a fork of
-`annotationlib` to add deferred annotations as a `Format` supported directly.
+Ideally I would like to get this kind of functionality from the stdlib, as currently it relies on a
+number of private functions from `annotationlib`. This started as a fork of `annotationlib` to add
+deferred annotations as a `Format` supported directly.
 
 As part of changing this to a third party module, the `Format` enum value was dropped and
-`make_annotate_function` created `__annotate__` functions are replaced with the
-`ReAnnotate` callable in order to support retrieving deferred annotations from generated
-`annotate` callables.
+`make_annotate_function` created `__annotate__` functions are replaced with the `ReAnnotate`
+callable in order to support retrieving deferred annotations from generated `annotate` callables.
 
 You can read
 [this discourse thread](https://discuss.python.org/t/add-a-format-deferred-option-for-pep-649-749-annotations/104001)
