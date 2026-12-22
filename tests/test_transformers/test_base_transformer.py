@@ -8,7 +8,6 @@ import pytest
 from reannotate import call_annotate_deferred, get_deferred_annotations, AnnotationTransformer
 
 
-
 def test_call_custom_annotate_no_module():
     def annotate(format, /):
         if format == Format.VALUE:
@@ -42,6 +41,16 @@ def test_annotated_subscript():
     assert isinstance(args[1], ForwardRef)
     assert args[1].__forward_arg__ == "u3 | u4"
 
+
+def test_ignore_unknown_subscript():
+    # Unknown subscript objects should not be converted
+    class Example:
+        a: Unknown[str]
+
+    anno = get_deferred_annotations(Example)['a'].replace_transformer(AnnotationTransformer)
+    result = anno.evaluate(format=Format.FORWARDREF)
+
+    assert result.evaluate(format=Format.STRING) == "Unknown[str]"
 
 class TestUnionTransformations:
     def test_union_unevaluated(self):
