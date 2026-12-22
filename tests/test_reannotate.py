@@ -619,7 +619,7 @@ class TestConditionalHint(unittest.TestCase):
 
         self.assertNotIn('b', get_deferred_annotations(Example))
 
-    @unittest.expectedFailure
+    @unittest.expectedFailure  # Current CPython bug
     def test_failed_ignore(self):
         class Example:
             a: unknown  # type: ignore

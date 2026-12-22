@@ -28,16 +28,22 @@ dynamic = ['version']
 [project.urls]
 "Homepage" = "https://github.com/DavidCEllis/Reannotate"
 
+[project.optional-dependencies]
+ty = [
+    "ty-extensions>=0.4.0",
+]
+
 [dependency-groups]
 dev = [
     {include-group = "test"},
-    {include-group = "type-check"},
+    {include-group = "type-check"}
 ]
 
 test = [
     "pytest>=8.4",
     "pytest-cov>=6.1",
     "coverage-simple-excludes>=1.1.1",
+    "ty-extensions>=0.4.0",
 ]
 
 type-check = [
@@ -98,7 +104,7 @@ extend-exclude = ["perf/*.py"]
 [tool.ruff.lint]
 # I001 / RUF023 - Import and slot sorting rules.
 # BLE001 / S110 - Except Exception - used intentionally as VALUE annotations could raise any exception.
-ignore = ["BLE001", "I001", "RUF023", "S110"]
+ignore = ["BLE001", "I001", "RUF023", "S110", "UP007"]
 
 [tool.ruff.lint.per-file-ignores]
 # Ignore undefined names in test files - these are used for ForwardRef checks

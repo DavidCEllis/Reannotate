@@ -10,14 +10,6 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P1W"
 
-[options.exclude-newer-package]
-ducktools-classbuilder = false
-ducktools-env = false
-ducktools-py = false
-ducktools-pythonfinder = false
-ducktools-pytui = false
-reannotate = false
-
 [[package]]
 name = "ast-serialize"
 version = "0.13.1"
@@ -387,23 +379,32 @@ sdist = { url = "https://files.pythonhosted.org/packages/04/9c/b068abf71b3f35d9f
 name = "reannotate"
 source = { editable = "." }
 
+[package.optional-dependencies]
+ty = [
+    { name = "ty-extensions" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "coverage-simple-excludes" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "ty-extensions" },
 ]
 test = [
     { name = "coverage-simple-excludes" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "ty-extensions" },
 ]
 type-check = [
     { name = "mypy" },
 ]
 
 [package.metadata]
+requires-dist = [{ name = "ty-extensions", marker = "extra == 'ty'", specifier = ">=0.4.0" }]
+provides-extras = ["ty"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -411,13 +412,24 @@ dev = [
     { name = "mypy", specifier = ">=1.20.0" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=6.1" },
+    { name = "ty-extensions", specifier = ">=0.4.0" },
 ]
 test = [
     { name = "coverage-simple-excludes", specifier = ">=1.1.1" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=6.1" },
+    { name = "ty-extensions", specifier = ">=0.4.0" },
 ]
 type-check = [{ name = "mypy", specifier = ">=1.20.0" }]
+
+[[package]]
+name = "ty-extensions"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8a/a2/be589d615ccc5b9fbb535e39350cd9431f054da1b9042bcac24101ee1ca4/ty_extensions-0.4.0.tar.gz", hash = "sha256:ee4ed8e13fe5a3be3426bf9c655499eb260ed0e2eac821d42216c36cda9c39d9", size = 6542, upload-time = "2026-11-17T22:02:23.817Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d2/f6/01bc0a2cae1951bb4bdd21c7be4e82c3fa3f1a64d86b8dfa7d71e6f32e48/ty_extensions-0.4.0-py3-none-any.whl", hash = "sha256:97fef1f1d1a110e8de3727c9587704accffec0bb282501975c751899ca1d9496", size = 7276, upload-time = "2026-11-17T22:02:22.806Z" },
+]
 
 [[package]]
 name = "typing-extensions"
